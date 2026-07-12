@@ -1,0 +1,48 @@
+name: 'Plugin registry validate'
+
+# Runs on PRs that touch the curated plugin registry. Uses `pull_request` (NOT
+# pull_request_target), read-only permissions, and NO secrets — so cloning +
+# statically auditing a submitter's plugin can never reach a token or write the
+# repo. No plugin code is executed (the manifest is parsed, the audit is static).
+on:
+  pull_request:
+    paths:
+      - 'plugins-registry/**'
+      - 'plugins-registry.json'  # legacy single-file location (pre-migration forks)
+
+permissions:
+  contents: read
+
+# Cancel superseded runs when the same PR is pushed again.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate registry entries
+    runs-on: ubuntu-latest
+    steps:
+      # fetch-depth: 0 so the "One plugin per PR" diff below has the base
+      # branch's history + merge-base available (a shallow checkout truncates it).
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      # Deterministic shape gate (no network).
+      - name: Validate registry shape
+        run: node validate-plugin-registry.mjs
+
+      # Deep gate: clone each entry at its pinned SHA + static-validate + audit.
+      # No secrets are present in this job; nothing the plugin ships is executed.
+      - name: Clone + audit each registry entry
+        run: node validate-plugin-registry.mjs --deep
+
+      # "One plugin per PR" gate intentionally removed in this fork: this repo
+      # vendors the whole career-ops project (including its full registry) in
+      # a single bulk import rather than accepting incremental community
+      # plugin submissions, so the one-at-a-time contribution policy doesn't
+      # apply here.
