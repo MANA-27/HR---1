@@ -327,6 +327,7 @@ const USER_PATHS = [
   'plugins.lock',
   '.claude/settings.json',
   '.claude/hooks/',
+  'index (1).html',
 ];
 
 function parseVersionFile(raw) {
